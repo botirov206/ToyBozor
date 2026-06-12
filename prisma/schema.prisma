@@ -1,0 +1,179 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  OWNER
+  USER
+}
+
+enum HallStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum BookingStatus {
+  UPCOMING
+  COMPLETED
+  CANCELLED
+}
+
+enum ServiceType {
+  SINGER
+  KARNAY
+  MENU
+  CAR
+}
+
+model User {
+  id         String    @id @default(cuid())
+  firstName  String
+  lastName   String
+  email      String    @unique
+  username   String?   @unique
+  phone      String?
+  password   String
+  image      String?
+  role              Role      @default(USER)
+  isVerified        Boolean   @default(false)
+  twoFactorEnabled  Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  ownedHalls Hall[]
+  bookings   Booking[]
+  otps       OTP[]
+}
+
+model District {
+  id    String @id @default(cuid())
+  name  String @unique
+
+  halls Hall[]
+}
+
+model Hall {
+  id           String     @id @default(cuid())
+  name         String
+  address      String
+  capacity     Int
+  pricePerSeat Float
+  phone        String
+  status       HallStatus @default(PENDING)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  districtId String
+  district   District @relation(fields: [districtId], references: [id])
+
+  ownerId String?
+  owner   User?   @relation(fields: [ownerId], references: [id])
+
+  photos        HallPhoto[]
+  singers       Singer[]
+  karnay        KarnayService?
+  menuItems     MenuItem[]
+  cars          Car[]
+  extraServices ExtraService[]
+  bookings      Booking[]
+}
+
+model HallPhoto {
+  id     String @id @default(cuid())
+  url    String
+  hallId String
+
+  hall Hall @relation(fields: [hallId], references: [id], onDelete: Cascade)
+}
+
+model Singer {
+  id     String @id @default(cuid())
+  name   String
+  price  Float
+  photo  String
+  hallId String
+
+  hall Hall @relation(fields: [hallId], references: [id], onDelete: Cascade)
+}
+
+model KarnayService {
+  id        String  @id @default(cuid())
+  available Boolean @default(false)
+  price     Float?
+  hallId    String  @unique
+
+  hall Hall @relation(fields: [hallId], references: [id], onDelete: Cascade)
+}
+
+model MenuItem {
+  id     String @id @default(cuid())
+  name   String
+  photo  String
+  hallId String
+
+  hall Hall @relation(fields: [hallId], references: [id], onDelete: Cascade)
+}
+
+model Car {
+  id     String @id @default(cuid())
+  brand  String
+  price  Float
+  photo  String
+  hallId String
+
+  hall Hall @relation(fields: [hallId], references: [id], onDelete: Cascade)
+}
+
+model ExtraService {
+  id     String @id @default(cuid())
+  name   String
+  price  Float
+  hallId String
+
+  hall Hall @relation(fields: [hallId], references: [id], onDelete: Cascade)
+}
+
+model Booking {
+  id             String        @id @default(cuid())
+  date           DateTime
+  guestCount     Int
+  totalPrice     Float
+  advancePayment Float
+  status         BookingStatus @default(UPCOMING)
+  createdAt      DateTime      @default(now())
+
+  hallId String
+  hall   Hall   @relation(fields: [hallId], references: [id])
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  services BookingService[]
+}
+
+model BookingService {
+  id          String      @id @default(cuid())
+  serviceType ServiceType
+  serviceId   String
+  price       Float
+  bookingId   String
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+model OTP {
+  id        String   @id @default(cuid())
+  code      String
+  email     String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  userId    String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

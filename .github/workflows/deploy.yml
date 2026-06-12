@@ -1,0 +1,66 @@
+name: Deploy
+
+on:
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Deploy to EC2 (PM2 + Nginx)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script_stop: true
+          script: |
+            set -euo pipefail
+
+            APP_DIR="/var/www/toybozor"
+
+            echo "==> Deploying Toybozor (toyxona)"
+            echo "    Path:   ${APP_DIR}"
+            echo "    Commit: ${{ github.sha }}"
+
+            cd "${APP_DIR}"
+
+            if [ ! -d .git ]; then
+              echo "ERROR: ${APP_DIR} is not a git repo. Clone first (see DEPLOYMENT.md)."
+              exit 1
+            fi
+
+            git remote set-url origin "https://github.com/${{ github.repository }}.git"
+            git fetch origin
+            git reset --hard origin/master || git reset --hard origin/main
+
+            echo "==> Installing dependencies..."
+            npm ci
+
+            echo "==> Prisma generate + schema sync..."
+            npx prisma generate
+            npx prisma db push
+
+            echo "==> Building Next.js..."
+            npm run build
+
+            echo "==> Starting with PM2..."
+            if pm2 describe toybozor >/dev/null 2>&1; then
+              pm2 restart toybozor
+            else
+              pm2 start ecosystem.config.cjs
+            fi
+            pm2 save
+
+            echo "==> Reloading Nginx..."
+            sudo nginx -t
+            sudo systemctl reload nginx
+
+            echo "==> Health check..."
+            curl -sf http://127.0.0.1:3000/api/districts
+
+            pm2 status
