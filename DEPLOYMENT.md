@@ -149,7 +149,7 @@ pm2 save
 Verify the app responds:
 
 ```bash
-curl http://localhost:3000/api/districts
+curl http://localhost:3005/api/districts
 ```
 
 ---
@@ -169,7 +169,7 @@ server {
     client_max_body_size 20M;
 
     location / {
-        proxy_pass http://127.0.0.1:3000;
+        proxy_pass http://127.0.0.1:3005;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
@@ -279,9 +279,44 @@ curl https://toybozor.botirov206.me/api/districts
 
 ## Troubleshooting
 
+### Subdomain shows another project (HTTPS)
+
+If `http://toybozor.botirov206.me` works but `https://` shows fashion-flow (or another app), Nginx has **no SSL block** for toybozor. HTTPS requests fall through to the **default SSL server** (often the first site certbot configured).
+
+Diagnose:
+
+```bash
+sudo nginx -T 2>/dev/null | grep -E "listen 443|server_name|default_server"
+curl -sI http://toybozor.botirov206.me | head -3
+curl -sI https://toybozor.botirov206.me | head -3
+curl -s http://127.0.0.1:3005/api/districts | head -c 80
+```
+
+Fix — run certbot for toybozor (creates the HTTPS server block):
+
+```bash
+sudo certbot --nginx -d toybozor.botirov206.me
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Verify Nginx routes toybozor to port **3005** (not 3000 — fashion-flow uses 3000):
+
+```bash
+sudo nginx -T 2>/dev/null | grep -E "server_name|proxy_pass" | grep -v "#"
+```
+
+Expected:
+
+```text
+fashion-flow.kahoot.uz  → proxy_pass http://127.0.0.1:3000
+toybozor.botirov206.me  → proxy_pass http://127.0.0.1:3005
+```
+
+> **Port 3005** avoids conflicting with fashion-flow on 3000. Never delete `/etc/nginx/sites-available/toybozor` without also removing the symlink in `sites-enabled/`.
+
 | Problem | Fix |
 | ------- | --- |
-| 502 Bad Gateway | `pm2 status` — app must be running on port 3000 |
+| 502 Bad Gateway | `pm2 status` — app must be running on port 3005 |
 | Login / session errors | `NEXTAUTH_URL` and `AUTH_URL` must be `https://toybozor.botirov206.me` |
 | OTP email not sent | Check `RESEND_API_KEY` in `.env`, restart PM2 |
 | Image upload fails | Verify AWS keys, bucket name, and region in `.env` |

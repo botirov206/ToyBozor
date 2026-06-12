@@ -61,6 +61,6 @@ jobs:
             sudo systemctl reload nginx
 
             echo "==> Health check..."
-            curl -sf http://127.0.0.1:3000/api/districts
+            curl -sf http://127.0.0.1:3005/api/districts
 
             pm2 status
